@@ -1,0 +1,86 @@
+scalar Date
+
+input RangeFilter {
+    from: String
+    to: String
+}
+
+input LifetimeFilter {
+    range: RangeFilter
+}
+
+input ReignTimeFilter {
+    range: RangeFilter
+}
+
+input SearchFilter {
+    name: String
+}
+
+input MonarchFilter {
+    lifetime: LifetimeFilter
+    reigntime: ReignTimeFilter
+    search: SearchFilter
+}
+
+enum MonarchOrder {
+    birth
+    start
+    name
+    random
+}
+
+type Query {
+    thrones: [ThroneNode]
+    throne(country: String!): ThroneNode
+    monarch(uuid: String!): MonarchNode
+    monarchs(
+        filter: MonarchFilter
+        order: MonarchOrder
+        skip: Int = 0
+        limit: Int = 5
+    ): [MonarchNode!]!
+}
+
+type ThroneNode {
+    uuid: ID!
+    name: String!
+    country: String!
+    flagUrl: String!
+    reigns: [ReignNode!]!
+    latestReign: ReignNode
+    geography: String!
+    description: String
+}
+
+type ReignNode {
+    uuid: ID!
+    title: String
+    start: Date
+    end: Date
+    coronation: Date
+    country: String
+    monarch: MonarchNode!
+    throne: ThroneNode!
+    predecessor: ReignNode
+    successor: ReignNode
+}
+
+type MonarchNode {
+    uuid: ID!
+    name: String!
+    url: String!
+    description: String
+    gender: String
+    birth: Date
+    death: Date
+    status: String
+    imageUrl: String
+    imageCaption: String
+    reigns: [ReignNode!]!
+    father: MonarchNode
+    mother: MonarchNode
+    paternalChildren: [MonarchNode!]!
+    maternalChildren: [MonarchNode!]!
+    children: [MonarchNode!]!
+}

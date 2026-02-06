@@ -1,0 +1,96 @@
+package org.tuiken.monarchyback.neo4j;
+
+import lombok.RequiredArgsConstructor;
+import org.dataloader.DataLoader;
+import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
+import org.springframework.stereotype.Controller;
+import org.tuiken.monarchyback.model.nodes.MonarchNode;
+import org.tuiken.monarchyback.model.input.MonarchFilterOrder.*;
+import org.tuiken.monarchyback.model.nodes.ReignNode;
+import org.tuiken.monarchyback.services.MonarchService;
+
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+@Controller
+@RequiredArgsConstructor
+public class MonarchFilterOrderPaginationResolver {
+
+    private final MonarchService monarchService;
+
+    @QueryMapping
+    public List<MonarchNode> monarchs(
+            @Argument MonarchFilter filter,
+            @Argument MonarchOrder order,
+            @Argument int skip,
+            @Argument int limit) {
+
+        return monarchService.queryMonarchs(filter, order, skip, limit);
+    }
+
+    @SchemaMapping(typeName = "MonarchNode", field = "father")
+    public CompletableFuture<MonarchNode> father(
+            MonarchNode m,
+            DataLoader<String, MonarchNode> fatherLoader
+    ) {
+        return fatherLoader.load(m.getUuid());
+    }
+
+    @SchemaMapping(typeName = "MonarchNode", field = "mother")
+    public CompletableFuture<MonarchNode> mother(
+            MonarchNode m,
+            DataLoader<String, MonarchNode> motherLoader
+    ) {
+        return motherLoader.load(m.getUuid());
+    }
+
+    @SchemaMapping(typeName = "MonarchNode", field = "paternalChildren")
+    public CompletableFuture<List<MonarchNode>> paternalChildren(
+            MonarchNode m,
+            DataLoader<String, List<MonarchNode>> childrenLoader
+    ) {
+        return childrenLoader.load(m.getUuid());
+    }
+
+    @SchemaMapping(typeName = "MonarchNode", field = "maternalChildren")
+    public CompletableFuture<List<MonarchNode>> maternalChildren(
+            MonarchNode m,
+            DataLoader<String, List<MonarchNode>> childrenLoader
+    ) {
+        return childrenLoader.load(m.getUuid());
+    }
+
+    @SchemaMapping(typeName = "MonarchNode", field = "reigns")
+    public CompletableFuture<List<ReignNode>> reigns(
+            MonarchNode m,
+            DataLoader<String, List<ReignNode>> reignsLoader
+    ) {
+        return reignsLoader.load(m.getUuid());
+    }
+
+    @SchemaMapping(typeName = "ReignNode", field = "predecessor")
+    public CompletableFuture<ReignNode> predecessor(
+            ReignNode r,
+            DataLoader<String, ReignNode> predecessorLoader
+    ) {
+        return predecessorLoader.load(r.getUuid());
+    }
+
+    @SchemaMapping(typeName = "ReignNode", field = "successor")
+    public CompletableFuture<ReignNode> successor(
+            ReignNode r,
+            DataLoader<String, ReignNode> successorLoader
+    ) {
+        return successorLoader.load(r.getUuid());
+    }
+
+    @SchemaMapping(typeName = "ReignNode", field = "monarch")
+    public CompletableFuture<MonarchNode> monarch(
+            ReignNode r,
+            DataLoader<String, MonarchNode> monarchLoader
+    ) {
+        return monarchLoader.load(r.getUuid());
+    }
+}
