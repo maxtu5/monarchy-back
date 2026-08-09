@@ -15,9 +15,7 @@ public class Neo4jKeepAliveScheduler {
 
     private final Driver driver;
 
-    // Runs every day at 3:00 AM (Server Time)
-    // Cron format: second, minute, hour, day, month, day-of-week
-    @Scheduled(cron = "0 0 3 * * *")
+    @Scheduled(cron = "0 0 13 * * *")
     public void pingAura() {
         log.info("Sending daily keep-alive ping to Neo4j Aura...");
 
