@@ -80,7 +80,7 @@ public class GraphQlConfig {
         registry.forTypePair(String.class, MonarchNode.class)
                 .withName("monarchLoader")
                 .registerMappedBatchLoader((keys, env) ->
-                        loadWithCache(keys, cacheManager.monarchCache, batchService::loadMonarch)
+                        loadWithCache(keys, cacheManager.monarchInReignCache, batchService::loadMonarch)
                 );
     }
 
@@ -91,57 +91,31 @@ public class GraphQlConfig {
     ) {
         Map<String, T> cached = new HashMap<>();
         Set<String> misses = new HashSet<>();
-
-//        log.info("---- loadWithCache START ----");
-//        log.info("Keys requested: {}", keys);
-
         // Cache hits + misses
         keys.forEach(key -> {
             T value = cache.getIfPresent(key);
 
             if (value != null) {
-//                log.info("[CACHE HIT] key={} value={}", key, value);
                 cached.put(key, value);
             } else {
-//                log.info("[CACHE MISS] key={}", key);
                 misses.add(key);
             }
         });
 
-//        log.info("Cache hits: {}", cached.keySet());
-//        log.info("Cache misses: {}", misses);
-
-        // Everything was cached
         if (misses.isEmpty()) {
-//            log.info("All keys served from cache");
-//            log.info("---- loadWithCache END ----");
             return Mono.just(cached);
         }
-
-//        log.info("Fetching {} keys from DB...", misses.size());
 
         // Fetch missing keys from DB
         return dbLoader.apply(misses)
                 .map(dbResults -> {
-
-//                    log.info("DB returned: {}", dbResults);
-
                     dbResults.forEach((uuid, value) -> {
                         if (value != null) {
-//                            log.info("[CACHE PUT] key={} value={}", uuid, value);
                             cache.put(uuid, value);
-                        } else {
-//                            log.info("[CACHE PUT SKIPPED] key={} value=null", uuid);
                         }
                     });
-
                     cached.putAll(dbResults);
-
-//                    log.info("Merged result: {}", cached);
-//                    log.info("---- loadWithCache END ----");
-
                     return cached;
                 });
-
     }
 }

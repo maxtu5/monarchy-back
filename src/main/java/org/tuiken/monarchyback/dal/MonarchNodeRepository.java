@@ -3,9 +3,11 @@ package org.tuiken.monarchyback.dal;
 import org.springframework.data.neo4j.repository.Neo4jRepository;
 import org.springframework.data.neo4j.repository.query.Query;
 import org.springframework.graphql.data.GraphQlRepository;
+import org.tuiken.monarchyback.model.nodes.MonarchFlatProjection;
 import org.tuiken.monarchyback.model.nodes.MonarchNode;
 
 import java.util.List;
+import java.util.Optional;
 
 @GraphQlRepository
 public interface MonarchNodeRepository extends Neo4jRepository<MonarchNode, String>
@@ -43,4 +45,6 @@ public interface MonarchNodeRepository extends Neo4jRepository<MonarchNode, Stri
 
     @Query(MOTHER_QUERY)
     List<MonarchNode> loadMothersCsv(String filename);
+
+    Optional<MonarchFlatProjection> findProjectedByUuid(String uuid);
 }

@@ -6,19 +6,27 @@ import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.stereotype.Controller;
+import org.tuiken.monarchyback.dal.MonarchNodeRepository;
 import org.tuiken.monarchyback.model.nodes.MonarchNode;
 import org.tuiken.monarchyback.model.input.MonarchFilterOrder.*;
 import org.tuiken.monarchyback.model.nodes.ReignNode;
 import org.tuiken.monarchyback.services.MonarchService;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+
+import static org.springframework.beans.BeanUtils.copyProperties;
 
 @Controller
 @RequiredArgsConstructor
 public class MonarchFilterOrderPaginationResolver {
 
     private final MonarchService monarchService;
+    private final MonarchCacheManager cacheManager;
+    private final MonarchNodeRepository monarchRepository;
 
     @QueryMapping
     public List<MonarchNode> monarchs(
@@ -28,6 +36,24 @@ public class MonarchFilterOrderPaginationResolver {
             @Argument int limit) {
 
         return monarchService.queryMonarchs(filter, order, skip, limit);
+    }
+
+    @QueryMapping
+    public Mono<MonarchNode> monarch(@Argument String uuid) {
+        MonarchNode cached = cacheManager.monarchCache.getIfPresent(uuid);
+        if (cached != null) {
+            return Mono.just(cached);
+        }
+
+        return Mono.fromCallable(() -> monarchRepository.findProjectedByUuid(uuid).orElse(null))
+                .subscribeOn(Schedulers.boundedElastic())
+                .mapNotNull(projection -> {
+                    MonarchNode node = new MonarchNode();
+                    copyProperties(projection, node);
+                    return node;
+                })
+                .timeout(Duration.ofSeconds(5))
+                .doOnNext(monarch -> cacheManager.monarchCache.put(uuid, monarch));
     }
 
     @SchemaMapping(typeName = "MonarchNode", field = "father")

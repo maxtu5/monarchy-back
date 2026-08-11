@@ -19,6 +19,7 @@ public class MonarchCacheManager {
     public final Cache<String, ReignNode> predecessorCache;
     public final Cache<String, ReignNode> successorCache;
     public final Cache<String, MonarchNode> monarchCache;
+    public final Cache<String, MonarchNode> monarchInReignCache;
 
     public MonarchCacheManager() {
         fatherCache = buildMonarchCache();
@@ -28,6 +29,7 @@ public class MonarchCacheManager {
         predecessorCache = buildReignCache();
         successorCache = buildReignCache();
         monarchCache = buildMonarchCache();
+        monarchInReignCache = buildMonarchInReignCache();
     }
 
     private <T> Cache<String, T> buildReignListCache() {
@@ -39,6 +41,14 @@ public class MonarchCacheManager {
     }
 
     private <T> Cache<String, T> buildMonarchCache() {
+        return Caffeine.newBuilder()
+                .recordStats()
+                .maximumSize(50_000)
+                .expireAfterWrite(Duration.ofHours(1))
+                .build();
+    }
+
+    private <T> Cache<String, T> buildMonarchInReignCache() {
         return Caffeine.newBuilder()
                 .recordStats()
                 .maximumSize(50_000)
