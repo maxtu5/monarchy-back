@@ -7,9 +7,11 @@ import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.stereotype.Controller;
 import org.tuiken.monarchyback.dal.MonarchNodeRepository;
+import org.tuiken.monarchyback.dal.ThroneNodeRepository;
 import org.tuiken.monarchyback.model.nodes.MonarchNode;
 import org.tuiken.monarchyback.model.input.MonarchFilterOrder.*;
 import org.tuiken.monarchyback.model.nodes.ReignNode;
+import org.tuiken.monarchyback.model.nodes.ThroneNode;
 import org.tuiken.monarchyback.services.MonarchService;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
@@ -27,6 +29,34 @@ public class MonarchFilterOrderPaginationResolver {
     private final MonarchService monarchService;
     private final MonarchCacheManager cacheManager;
     private final MonarchNodeRepository monarchRepository;
+    private final ThroneNodeRepository throneNodeRepository;
+
+    @QueryMapping
+    public Mono<ThroneNode> throne(@Argument String country) {
+        ThroneNode cached = cacheManager.throneCache.getIfPresent(country);
+        if (cached != null) {
+            return Mono.just(cached);
+        }
+        return Mono.fromCallable(() -> throneNodeRepository.findByCountry(country).orElse(null))
+                .subscribeOn(Schedulers.boundedElastic())
+                .mapNotNull(projection -> {
+                    ThroneNode node = new ThroneNode();
+                    copyProperties(projection, node);
+                    return node;
+                })
+                .timeout(Duration.ofSeconds(5))
+                .doOnNext(throne -> cacheManager.throneCache.put(country, throne));
+    }
+
+    @SchemaMapping(typeName = "ThroneNode", field = "latestReign")
+    public Mono<ReignNode> latestReign(ThroneNode throne, DataLoader<String, ReignNode> latestReignLoader) {
+        return Mono.fromFuture(latestReignLoader.load(throne.getUuid()));
+    }
+
+    @SchemaMapping(typeName = "ThroneNode", field = "reigns")
+    public Mono<List<ReignNode>> reigns(ThroneNode throne, DataLoader<String, List<ReignNode>> throneReignsLoader) {
+        return Mono.fromFuture(throneReignsLoader.load(throne.getUuid()));
+    }
 
     @QueryMapping
     public List<MonarchNode> monarchs(

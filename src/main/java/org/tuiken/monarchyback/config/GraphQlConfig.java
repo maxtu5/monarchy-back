@@ -82,6 +82,21 @@ public class GraphQlConfig {
                 .registerMappedBatchLoader((keys, env) ->
                         loadWithCache(keys, cacheManager.monarchInReignCache, batchService::loadMonarch)
                 );
+
+        // LATEST REIGN FOR THRONE (ReignNode)
+        registry.forTypePair(String.class, ReignNode.class)
+                .withName("latestReignLoader")
+                .registerMappedBatchLoader((keys, env) ->
+                        loadWithCache(keys, cacheManager.latestReignCache, batchService::loadLatestReigns)
+                );
+
+        // ALL REIGNS FOR THRONE (List<ReignNode>)
+        registry.forTypePair(String.class, (Class<List<ReignNode>>) (Class<?>) List.class)
+                .withName("throneReignsLoader")
+                .registerMappedBatchLoader((keys, env) ->
+                        loadWithCache(keys, cacheManager.throneReignsCache, batchService::loadThroneReigns)
+                );
+
     }
 
     private <T> Mono<Map<String, T>> loadWithCache(

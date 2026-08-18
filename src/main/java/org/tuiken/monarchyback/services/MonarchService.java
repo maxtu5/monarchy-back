@@ -38,97 +38,97 @@ public class MonarchService {
                         .all()
         );
     }
-
     private QueryWithParams buildCypherQuery(MonarchFilter filter, MonarchOrder order, int skip, int limit) {
-        StringBuilder cypher = new StringBuilder("MATCH (m:Monarch) ");
+        // 1. Инициализируем базовый запрос. Мы НЕ пишем MATCH сразу, а собираем цепочку
+        StringBuilder cypher = new StringBuilder();
         Map<String, Object> params = new HashMap<>();
 
-        List<String> where = new ArrayList<>();
+        List<String> whereConditions = new ArrayList<>();
 
-        // Lifetime filter
+        boolean hasReignFilter = filter != null && filter.reigntime() != null;
+
+        // СТРУКТУРИРУЕМ MATCH: Объединяем Монарха и его Правления в один проход графа
+        if (hasReignFilter) {
+            cypher.append("MATCH (m:Monarch)-[:RULED_IN]->(r:Reign)");
+        } else {
+            cypher.append("MATCH (m:Monarch)");
+        }
+
+        // 2. Текстовый поиск по имени
+        if (filter != null && filter.search() != null && filter.search().name() != null) {
+            whereConditions.add("toLower(m.name) CONTAINS toLower($searchName)");
+            params.put("searchName", filter.search().name());
+        }
+
+        // 3. Фильтр по годам жизни
         if (filter != null && filter.lifetime() != null) {
             YearRange r = parseRange(filter.lifetime().range().from());
             YearRange r2 = parseRange(filter.lifetime().range().to());
 
-            where.add("m.birth IS NOT NULL");
+            whereConditions.add("m.birth IS NOT NULL");
 
-            if (r.from != null) {
-                where.add("toInteger(left(toString(m.birth),4)) >= $lifeFrom");
-                params.put("lifeFrom", r.from);
+            if (r.from() != null) {
+                whereConditions.add("toInteger(left(toString(m.birth),4)) >= $lifeFrom");
+                params.put("lifeFrom", r.from());
             }
-            if (r.to != null) {
-                where.add("toInteger(left(toString(m.birth),4)) <= $lifeTo");
-                params.put("lifeTo", r.to);
+            if (r.to() != null) {
+                whereConditions.add("toInteger(left(toString(m.birth),4)) <= $lifeTo");
+                params.put("lifeTo", r.to());
             }
-
-            if (r2 != null && r2.to == null) {
-                where.add("m.death IS NULL");
+            if (r2 != null && r2.to() == null) {
+                whereConditions.add("m.death IS NULL");
             }
         }
 
-        // Reign time filter
-        boolean hasReignFilter = filter != null && filter.reigntime() != null;
-
+        // 4. Логика интервалов правления (ваши переменные 1792 и 1835)
         if (hasReignFilter) {
-            YearRange r = parseRange(filter.reigntime().range().from());
-            YearRange r2 = parseRange(filter.reigntime().range().to());
+            YearRange rStart = parseRange(filter.reigntime().range().from());
+            YearRange rEnd = parseRange(filter.reigntime().range().to());
 
-            cypher.append("""
-            OPTIONAL MATCH (m)-[:RULED_IN]->(r:Reign)
-            WITH m, collect(r) AS reigns
-        """);
+            // Безопасно вытаскиваем года, зная что для "1792" и from, и to будут 1792
+            Integer epochStart = (rStart.from() != null) ? rStart.from() : 0;
+            Integer epochEnd = (rEnd.to() != null) ? rEnd.to() : 9999;
 
-            where.add("size(reigns) > 0");
+            params.put("epochStart", epochStart);
+            params.put("epochEnd", epochEnd);
 
-            if (r.from != null) {
-                where.add("any(x IN reigns WHERE toInteger(left(toString(x.start),4)) >= $reignFrom)");
-                params.put("reignFrom", r.from);
-            }
-            if (r.to != null) {
-                where.add("any(x IN reigns WHERE toInteger(left(toString(x.start),4)) <= $reignTo)");
-                params.put("reignTo", r.to);
-            }
-            if (r2.from != null) {
-                String queryLine = "any(x IN reigns WHERE toInteger(left(toString(x.end),4)) >= $reignFrom";
-                queryLine += r2.nullable() ? " OR x.end IS NULL)" : ")";
-                where.add(queryLine);
-                params.put("reignFrom", r2.from);
-            }
-            if (r2.to != null) {
-                where.add("any(x IN reigns WHERE toInteger(left(toString(x.end),4)) <= $reignTo)");
-                params.put("reignTo", r2.to);
-            }
+            // Интервальное правило пересечения:
+            // Начало правления <= Конца эпохи (r.start <= 1835)
+            whereConditions.add("toInteger(left(toString(r.start),4)) <= $epochEnd");
+
+            // Конец правления >= Начала эпохи (r.end >= 1792 или r.end IS NULL)
+            whereConditions.add("(r.end IS NULL OR toInteger(left(toString(r.end),4)) >= $epochStart)");
         }
 
-        // Text search
-        if (filter != null && filter.search() != null && filter.search().name() != null) {
-            where.add("toLower(m.name) CONTAINS toLower($searchName)");
-            params.put("searchName", filter.search().name());
+        // Применяем ВСЕ условия в один единый блок WHERE
+        if (!whereConditions.isEmpty()) {
+            cypher.append(" WHERE ").append(String.join(" AND ", whereConditions));
         }
 
-        // WHERE clause
-        if (!where.isEmpty()) {
-            cypher.append(" WHERE ").append(String.join(" AND ", where));
+        // Если фильтровали по правлениям, схлопываем дубликаты монархов до вывода
+        if (hasReignFilter) {
+            cypher.append("\nWITH DISTINCT m");
         }
 
-        // ORDER
-        cypher.append(" RETURN m ");
+        // 5. Формируем финальный вывод и сортировку
+        cypher.append("\nRETURN m");
+
         if (order != null) {
             switch (order) {
-                case birth -> cypher.append(" ORDER BY m.birth ");
-                case name -> cypher.append(" ORDER BY m.name ");
-                case start -> cypher.append(" ORDER BY m.birth ");
-                case random -> cypher.append(" ORDER BY rand() ");
+                case birth -> cypher.append(" ORDER BY m.birth");
+                case name -> cypher.append(" ORDER BY m.name");
+                case start -> cypher.append(" ORDER BY m.birth");
+                case random -> cypher.append(" ORDER BY rand()");
             }
         }
 
-        // Pagination
-        cypher.append(" SKIP $skip LIMIT $limit");
-        params.put("skip", skip);
-        params.put("limit", limit);
+        // Пагинация
+        cypher.append(" SKIP ").append(skip).append(" LIMIT ").append(limit);
 
         return new QueryWithParams(cypher.toString(), params);
     }
+
+
 
     private YearRange parseRange(String s) {
         if (s == null || s.isBlank()) {

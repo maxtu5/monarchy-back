@@ -261,4 +261,59 @@ public class MonarchBatchService {
             return resultMap;
         });
     }
+
+    public Mono<Map<String, ReignNode>> loadLatestReigns(Set<String> throneUuids) {
+        String cypher = """
+        MATCH (t:Throne)
+        WHERE t.uuid IN $throneUuids
+        OPTIONAL MATCH (t)-[:LATEST_REIGN]->(r:Reign)
+        RETURN t.uuid AS throneUuid, r AS reign
+        """;
+
+        return Mono.usingWhen(
+                Mono.fromSupplier(() -> driver.session(ReactiveSession.class)),
+                session -> Mono.fromDirect(session.executeRead(tx ->
+                        Mono.fromDirect(tx.run(cypher, Map.of("throneUuids", throneUuids)))
+                                .flatMapMany(ReactiveResult::records)
+                                .collectMap(
+                                        record -> record.get("throneUuid").asString(),
+                                        record -> record.get("reign").isNull() ? null : NodeMapper.buildReignNode(record.get("reign").asNode())
+                                )
+                )),
+                ReactiveSession::close
+        ).map(resultMap -> {
+            throneUuids.forEach(uuid -> resultMap.putIfAbsent(uuid, null));
+            return resultMap;
+        });
+    }
+
+    public Mono<Map<String, List<ReignNode>>> loadThroneReigns(Set<String> throneUuids) {
+        String cypher = """
+        MATCH (t:Throne)
+        WHERE t.uuid IN $throneUuids
+                OPTIONAL MATCH (t)-[:WAS_RULER]->(r:Reign)
+                RETURN t.uuid AS throneUuid, collect(r) AS reigns
+        """;
+
+        return Mono.usingWhen(
+                Mono.fromSupplier(() -> driver.session(ReactiveSession.class)),
+                session -> Mono.fromDirect(session.executeRead(tx ->
+                        Mono.fromDirect(tx.run(cypher, Map.of("throneUuids", throneUuids)))
+                                .flatMapMany(ReactiveResult::records)
+                                .collectMap(
+                                        record -> record.get("throneUuid").asString(),
+                                        record -> record.get("reigns")
+                                                .asList(v -> v.isNull() ? null : NodeMapper.buildReignNode(v.asNode()))
+                                                .stream()
+                                                .filter(Objects::nonNull)
+                                                .toList()
+                                )
+                )),
+                ReactiveSession::close
+        ).map(resultMap -> {
+            throneUuids.forEach(uuid -> resultMap.putIfAbsent(uuid, List.of()));
+            return resultMap;
+        });
+    }
+
 }
